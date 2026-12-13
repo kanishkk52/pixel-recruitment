@@ -57,7 +57,7 @@
     pointer-events: none;
     background: var(--pattern);
     opacity: var(--pattern-opacity);
-    mask: url("/art/pixel-pattern.png") 0 0 / clamp(300px, 52vw, 600px) auto repeat;
+    mask: url("/art/web/pixel-pattern.webp") 0 0 / clamp(300px, 52vw, 600px) auto repeat;
   }
 
   h1, h2, h3, .club, .intro-copy {
@@ -406,13 +406,35 @@
   outline: 3px solid var(--pixel-focus);
   outline-offset: 4px;
 }
+
+  #application select {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    margin-top: .35rem;
+    padding: .55rem;
+    border: 2px solid var(--pixel-edge, var(--line));
+    border-radius: 0;
+    background: var(--pixel-field, var(--panel));
+    color: var(--pixel-text, var(--ink));
+    box-shadow: 2px 2px 0 var(--pixel-shadow, var(--accent));
+    font: inherit;
+  }
+
+  #application select:focus-visible {
+    outline: 3px solid var(--pixel-focus, var(--accent));
+    outline-offset: 4px;
+  }
+
+  #form-preview-note { color: var(--muted); }
+
 </style>
 </head>
 <body>
 <div class="intro" id="intro" hidden>
   <div class="logo">
     <b id="logo-text">Pixel</b>
-    <img id="logo" src="/art/logo.png" alt="Pixel Club" hidden>
+    <img id="logo" src="/art/web/logo.webp" decoding="async" alt="Pixel Club" hidden>
   </div>
   <p class="intro-copy" aria-hidden="true">
     <span>We Are</span>
@@ -445,12 +467,40 @@
     <p id="load-error" role="status" hidden></p>
   </section>
 
-  <form id="application">
+  <form id="application" method="post" aria-describedby="form-preview-note">
     <h2>Apply to Pixel Club</h2>
     <p id="preferences" aria-live="polite">Primary: Required · Secondary: Optional</p>
+    <p id="form-preview-note">Application preview. Responses are not saved.</p>
+
     <label>Name <input name="name" autocomplete="name" maxlength="100" required></label>
-    <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
-    <button id="submit" type="submit" disabled>Submit application</button>
+    <label>Email Address <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+
+    <label>Institution
+      <select name="institution" required>
+        <option value="">Choose your institution</option>
+        <option>Sri Aurobindo Institute of Technology (SAIT)</option>
+        <option>Sri Aurobindo Institute of Pharmacy (SAIP)</option>
+        <option>Sri Aurobindo Institute of Management and Science (SAIMS)</option>
+        <option>Arena Animation</option>
+        <option>Centre of Design Studies (CDS)</option>
+      </select>
+    </label>
+
+    <label>Course / Branch <input name="course" maxlength="120" required></label>
+
+    <label>Current Year
+      <select name="year" required>
+        <option value="">Choose your year</option>
+        <option>1st Year</option>
+        <option>2nd Year</option>
+        <option>3rd Year</option>
+        <option>4th Year</option>
+        <option>Other</option>
+      </select>
+    </label>
+
+    <label>WhatsApp Number <input name="whatsapp" type="tel" autocomplete="tel" maxlength="30" required></label>
+    <button id="submit" type="submit" disabled>Check application</button>
     <p id="status" role="status"></p>
   </form>
 </main>
@@ -529,7 +579,6 @@
   let secondary = null;
   let grid = false;
   let moving = false;
-  let sending = false;
   let gesture = null;
   const wrap = index => (index + titles.length) % titles.length;
 
@@ -538,14 +587,14 @@
       const role = Number(button.dataset.role);
       const mainChoice = button.dataset.choice === "primary";
       button.setAttribute("aria-pressed", String(role === (mainChoice ? primary : secondary)));
-      button.disabled = sending || (!mainChoice && role === primary);
+      button.disabled = !mainChoice && role === primary;
     }
 
     byId("preferences").textContent =
       "Primary: " + (titles[primary - 1] ?? "Required") +
       " · Secondary: " + (titles[secondary - 1] ?? "Optional");
 
-    byId("submit").disabled = sending || primary === null;
+    byId("submit").disabled = primary === null;
   }
 
   function createCard(title, index) {
@@ -565,11 +614,19 @@
     const image = card.querySelector("img");
     const fallback = card.querySelector(".missing");
     fallback.textContent = "Add " + file + " to public/art.";
+    image.decoding = "async";
+    image.dataset.stem = "card" + number;
+
     image.addEventListener("error", () => {
-      image.hidden = true;
-      fallback.hidden = false;
+      if (!image.dataset.original) {
+        image.dataset.original = "true";
+        image.removeAttribute("srcset");
+        image.src = "/art/" + file;
+      } else {
+        image.hidden = true;
+        fallback.hidden = false;
+      }
     });
-    image.src = "/art/" + file;
 
     for (const choice of ["primary", "secondary"]) {
       const button = document.createElement("button");
@@ -596,6 +653,42 @@
     return card;
   }
 
+  let artPass = 0;
+
+  function loadCardImage(card, mode) {
+    const image = card.querySelector("img");
+    image.loading = mode === "grid" ? "lazy" : "eager";
+    image.fetchPriority = mode === "front" ? "high" : "low";
+
+    if (!image.hasAttribute("src")) {
+      const stem = image.dataset.stem;
+      image.sizes = "(max-width: 480px) calc(100vw - 36px), 448px";
+      image.srcset = "/art/web/" + stem + "-640.webp 640w, /art/web/" + stem + "-1280.webp 1280w";
+      image.src = "/art/web/" + stem + "-640.webp";
+    }
+
+    return image;
+  }
+
+  function loadVisibleArt() {
+    const pass = ++artPass;
+    const cards = Array.from(deck.children);
+
+    if (grid) {
+      cards.forEach(card => loadCardImage(card, "grid"));
+      return;
+    }
+
+    const front = loadCardImage(cards[current], "front");
+    const backs = cards.filter(card =>
+      card.dataset.depth === "1" || card.dataset.depth === "2"
+    );
+
+    void front.decode().catch(() => {}).then(() => {
+      if (pass === artPass) backs.forEach(card => loadCardImage(card, "back"));
+    });
+  }
+
   function renderStack(behind = wrap(current + 1)) {
     const third = behind === wrap(current + 1) ? wrap(current + 2) : wrap(current + 1);
 
@@ -607,6 +700,7 @@
     });
 
     byId("current-role").textContent = titles[current];
+    loadVisibleArt();
   }
 
   function resetDrag() {
@@ -723,33 +817,10 @@
     renderStack();
   });
 
-  form.addEventListener("submit", async event => {
+  form.addEventListener("submit", event => {
     event.preventDefault();
-    if (sending || primary === null) return;
-
-    const fields = new FormData(form);
-    sending = true;
-    refreshChoices();
-    status.textContent = "Saving application…";
-
-    try {
-      const response = await fetch("/api/applications", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: fields.get("name"), email: fields.get("email"), primary, secondary })
-      });
-
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Could not save your application.");
-
-      form.reset();
-      primary = secondary = null;
-      status.textContent = "Application saved. Thanks for applying!";
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      sending = false;
-      refreshChoices();
+    if (primary !== null && form.reportValidity()) {
+      status.textContent = "All required fields are filled. Responses are not saved in this preview.";
     }
   });
 
