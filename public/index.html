@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join Pixel Club</title>
+<style>
+  @font-face { font-family: Nohemi; src: url("/fonts/nohemi-medium.ttf"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: Working; src: url("/fonts/working.otf"); font-display: swap; }
+  @font-face { font-family: Inter; src: url("/fonts/inter-semibold.ttf"); font-weight: 600; font-display: swap; }
+
+  :root {
+    color-scheme: dark;
+    --bg: #101012;
+    --panel: #19191e;
+    --ink: #f4f5ff;
+    --muted: #bdc1d4;
+    --accent: #a9bbff;
+    --on-accent: #10152e;
+    --line: #a7b3e54d;
+    --pattern: #fff;
+    --pattern-opacity: .073;
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+    font-family: Working, system-ui, sans-serif;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #fbfcff;
+    --panel: #fff;
+    --ink: #182442;
+    --muted: #485875;
+    --accent: #234ec7;
+    --on-accent: #fff;
+    --line: #24489045;
+    --pattern: #3673d0;
+    --pattern-opacity: .17;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    position: relative;
+    isolation: isolate;
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+  }
+
+  body::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--pattern);
+    opacity: var(--pattern-opacity);
+    mask: url("/art/pixel-pattern.png") 0 0 / clamp(300px, 52vw, 600px) auto repeat;
+  }
+
+  h1, h2, h3, .club, .intro-copy {
+    font-family: Nohemi, system-ui, sans-serif;
+    font-weight: 500;
+  }
+  h1, h2, h3 { margin: 0; line-height: 1.04; letter-spacing: -.045em; }
+  button, input { font: inherit; }
+  button {
+    min-height: 44px;
+    padding: .55rem .95rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--ink);
+    background: var(--panel);
+    font: 600 .9rem Inter, system-ui, sans-serif;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  button[aria-pressed="true"], #submit { color: var(--on-accent); background: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+  /* Grainy gradient logo reveal */
+  .intro {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    text-align: center;
+    background: #080a16;
+    color: #f3f6ff;
+    transition: opacity 420ms ease;
+  }
+  .intro[data-leaving] { opacity: 0; pointer-events: none; }
+  .intro::before {
+    content: "";
+    position: absolute;
+    z-index: -2;
+    width: max(115vw, 120vh);
+    aspect-ratio: 1;
+    background:
+      radial-gradient(ellipse at 35% 40%, #376cff 0, transparent 46%),
+      radial-gradient(ellipse at 65% 61%, #774bd8 0, transparent 44%),
+      radial-gradient(ellipse at 56% 26%, #75d7f3 0, transparent 42%);
+    filter: blur(34px);
+    animation: aurora 4s ease-in-out both;
+  }
+  .intro::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image: var(--grain);
+    mix-blend-mode: soft-light;
+    opacity: .53;
+  }
+  @keyframes aurora {
+    from { transform: rotate(-24deg) scale(.72); opacity: .58; }
+    54% { opacity: .96; }
+    to { transform: rotate(37deg) scale(1.07); opacity: .64; }
+  }
+
+  .logo, .intro-copy { grid-area: 1 / 1; }
+  .logo {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: min(49vw, 14rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #f7f9ff;
+    color: #234ec7;
+    box-shadow: 0 0 3rem #97b4ffa8;
+    animation: logo-in 1.9s cubic-bezier(.2,.72,.25,1) both;
+  }
+  .logo img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; }
+  .logo::after {
+    content: "";
+    position: absolute;
+    inset: -.8rem;
+    border-radius: 50%;
+    border: 1px solid #dae7ff66;
+    border-top-color: #fff;
+    animation: ring 1.85s ease-out both;
+  }
+  @keyframes ring {
+    from { transform: rotate(-86deg) scale(1.16); }
+    to { transform: rotate(87deg); }
+  }
+  @keyframes logo-in {
+    0% { opacity: 0; transform: scale(.86) rotate(-8deg); filter: blur(5px); }
+    28%, 65% { opacity: 1; transform: scale(1) rotate(0); filter: blur(0); }
+    100% { opacity: 0; transform: scale(1.1) rotate(4deg); filter: blur(5px); }
+  }
+
+  .intro-copy {
+    margin: 0;
+    padding: 1rem;
+    font-size: clamp(3rem, 10vw, 7.6rem);
+    letter-spacing: -.065em;
+    line-height: .98;
+    text-shadow: 0 .06em .25em #090c22;
+  }
+  .intro-copy span { display: block; animation: line-in 560ms cubic-bezier(.2,.75,.24,1) both; }
+  .intro-copy span:nth-child(1) { animation-delay: 1.54s; }
+  .intro-copy span:nth-child(2) { animation-delay: 1.71s; color: #c6d4ff; }
+  .intro-copy span:nth-child(3) { animation-delay: 1.88s; }
+  @keyframes line-in {
+    from { opacity: 0; transform: translateY(.36em); filter: blur(5px); }
+    to { opacity: 1; transform: none; filter: blur(0); }
+  }
+  #skip {
+    position: absolute;
+    right: 1rem;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    color: #fff;
+    background: #11152a;
+  }
+
+  /* Page and frameless cards */
+  main { max-width: 68rem; margin: auto; padding: 1.2rem 1.1rem 3rem; overflow-x: clip; }
+  header, .toolbar, .choices { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+  header, .toolbar { justify-content: space-between; }
+  .club { color: var(--accent); font-size: 1.4rem; }
+  #theme { min-width: 44px; padding: 0; font: 1.5rem system-ui; }
+  h1 {
+    max-width: 12ch;
+    margin: 1.2rem 0 1.65rem;
+    color: var(--accent);
+    font-size: clamp(2.65rem, 8vw, 6.4rem);
+  }
+  #help { color: var(--muted); line-height: 1.4; margin: .65rem 0 1rem; }
+
+  .deck:not(.grid) {
+    position: relative;
+    isolation: isolate;
+    width: min(100%, 28rem);
+    margin: 1rem auto 2rem;
+    touch-action: pan-y pinch-zoom;
+    cursor: grab;
+  }
+  .deck.dragging { cursor: grabbing; user-select: none; }
+  .deck:not(.grid) article { position: absolute; inset: 0; }
+  .deck:not(.grid) [data-depth="0"] {
+    position: relative;
+    z-index: 3;
+    transform: translateX(var(--slide, 0px)) rotate(var(--turn, 0deg));
+    transition: transform 180ms ease-out;
+  }
+  .deck.dragging [data-depth="0"] { transition: none; }
+  .deck:not(.grid) [data-depth="1"] {
+    z-index: 2;
+    transform: translateY(12px) rotate(2deg) scale(.96);
+    opacity: .68;
+  }
+  .deck:not(.grid) [data-depth="2"] {
+    z-index: 1;
+    transform: translateY(24px) rotate(-3deg) scale(.91);
+    opacity: .43;
+  }
+  .deck:not(.grid) h3, .deck:not(.grid) [inert] .choices { display: none; }
+
+  .grid {
+    display: grid;
+    gap: 1.4rem 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  }
+  article { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .art {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: min(54svh, 29rem);
+    min-height: 190px;
+    overflow: hidden;
+  }
+  .grid .art { height: auto; aspect-ratio: 4 / 5; }
+  .art img { position: absolute; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+  .art .missing { padding: .65rem; border-radius: .5rem; background: var(--panel); }
+  .choices { margin-top: auto; }
+
+  .controls {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: .6rem;
+    max-width: 28rem;
+    margin: auto;
+  }
+  .controls button { padding: 0; font-size: 1.15rem; }
+  #current-role {
+    text-align: center;
+    overflow-wrap: anywhere;
+    font: 500 1.1rem Nohemi, system-ui, sans-serif;
+  }
+
+  form {
+    max-width: 36rem;
+    margin: 2.15rem auto 0;
+    padding: 1.2rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+  label { display: block; margin: .9rem 0; }
+  input {
+    display: block;
+    width: 100%;
+    min-height: 46px;
+    margin-top: .35rem;
+    padding: .6rem;
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  #status { min-height: 1.4em; margin-bottom: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  /* Pixel Club — neo-brutalist controls and application form */
+:root {
+  --pixel-surface: #192448;
+  --pixel-field: #101831;
+  --pixel-text: #f5f7ff;
+  --pixel-edge: #b3c4ff;
+  --pixel-shadow: #4267ed;
+  --pixel-action: #b3c4ff;
+  --pixel-action-text: #111a36;
+  --pixel-disabled: #2b385e;
+  --pixel-disabled-text: #c1cbe8;
+  --pixel-focus: #e3ebff;
+}
+
+:root[data-theme="light"] {
+  --pixel-surface: #e7eeff;
+  --pixel-field: #fff;
+  --pixel-text: #111a36;
+  --pixel-edge: #111a36;
+  --pixel-shadow: #254bd6;
+  --pixel-action: #2348d1;
+  --pixel-action-text: #fff;
+  --pixel-disabled: #d2dcf8;
+  --pixel-disabled-text: #3c4a70;
+  --pixel-focus: #2348d1;
+}
+
+.choices button,
+#controls button,
+#application #submit {
+  min-height: 44px;
+  border: 2px solid var(--pixel-edge);
+  border-radius: 2px;
+  background: var(--pixel-field);
+  color: var(--pixel-text);
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+}
+
+.choices button[aria-pressed="true"],
+#application #submit {
+  background: var(--pixel-action);
+  color: var(--pixel-action-text);
+}
+
+.choices button[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+
+.choices button:disabled,
+#application #submit:disabled {
+  opacity: 1;
+  background: var(--pixel-disabled);
+  color: var(--pixel-disabled-text);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .choices button:not(:disabled):hover,
+  #controls button:not(:disabled):hover,
+  #application #submit:not(:disabled):hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--pixel-shadow);
+  }
+}
+
+.choices button:not(:disabled):active,
+#controls button:not(:disabled):active,
+#application #submit:not(:disabled):active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--pixel-shadow);
+}
+
+#current-role {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: .45rem .55rem;
+  border: 2px solid var(--pixel-edge);
+  background: var(--pixel-surface);
+  color: var(--pixel-text);
+  box-shadow: 3px 3px 0 var(--pixel-shadow);
+  line-height: 1.2;
+}
+
+#application {
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 3px solid var(--pixel-edge);
+  border-radius: 2px;
+  background: var(--pixel-surface);
+  color: var(--pixel-text);
+  box-shadow: 6px 6px 0 var(--pixel-shadow);
+}
+
+#application h2 {
+  padding-bottom: .65rem;
+  border-bottom: 2px solid var(--pixel-edge);
+}
+
+#preferences {
+  padding: .55rem .7rem;
+  border-left: 4px solid var(--pixel-shadow);
+  background: var(--pixel-field);
+  line-height: 1.4;
+}
+
+#application input {
+  min-height: 48px;
+  border: 2px solid var(--pixel-edge);
+  border-radius: 0;
+  background: var(--pixel-field);
+  color: var(--pixel-text);
+  box-shadow: 2px 2px 0 var(--pixel-shadow);
+}
+
+#application #submit {
+  margin-top: .25rem;
+}
+
+.choices button:focus-visible,
+#controls button:focus-visible,
+#application :is(input, button):focus-visible {
+  outline: 3px solid var(--pixel-focus);
+  outline-offset: 4px;
+}
+</style>
+</head>
+<body>
+<div class="intro" id="intro" hidden>
+  <div class="logo">
+    <b id="logo-text">Pixel</b>
+    <img id="logo" src="/art/logo.png" alt="Pixel Club" hidden>
+  </div>
+  <p class="intro-copy" aria-hidden="true">
+    <span>We Are</span>
+    <span>Expanding</span>
+    <span>Our Family.</span>
+  </p>
+  <button id="skip" type="button">Skip intro</button>
+</div>
+
+<main id="main">
+  <header>
+    <span class="club">Pixel Club</span>
+    <button id="theme" type="button" aria-label="Switch to light theme">☀</button>
+  </header>
+
+  <h1 id="headline" tabindex="-1">We Are Expanding Our Family.</h1>
+
+  <section aria-labelledby="positions">
+    <div class="toolbar">
+      <h2 id="positions">Open positions</h2>
+      <button id="view" type="button" aria-controls="deck" disabled>View all positions</button>
+    </div>
+    <p id="help">Swipe either way for the next role. Choose a primary and, optionally, a secondary.</p>
+    <div class="deck" id="deck" role="region" aria-labelledby="positions" tabindex="0"></div>
+    <div class="controls" id="controls" hidden>
+      <button id="back" type="button" aria-label="Previous position">←</button>
+      <span id="current-role" aria-live="polite"></span>
+      <button id="next" type="button" aria-label="Next position">→</button>
+    </div>
+    <p id="load-error" role="status" hidden></p>
+  </section>
+
+  <form id="application">
+    <h2>Apply to Pixel Club</h2>
+    <p id="preferences" aria-live="polite">Primary: Required · Secondary: Optional</p>
+    <label>Name <input name="name" autocomplete="name" maxlength="100" required></label>
+    <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+    <button id="submit" type="submit" disabled>Submit application</button>
+    <p id="status" role="status"></p>
+  </form>
+</main>
+
+<script type="module">
+  const byId = id => document.getElementById(id);
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+  const theme = byId("theme");
+  let savedTheme;
+
+  try { savedTheme = localStorage.getItem("pixel-theme"); } catch {}
+
+  function applyTheme() {
+    const dark = savedTheme ? savedTheme === "dark" : systemTheme.matches;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    theme.textContent = dark ? "☀" : "☾";
+    theme.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+  }
+
+  applyTheme();
+  systemTheme.addEventListener("change", applyTheme);
+
+  theme.addEventListener("click", () => {
+    savedTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem("pixel-theme", savedTheme); } catch {}
+    applyTheme();
+  });
+
+  const logo = byId("logo");
+  function showLogo() {
+    logo.hidden = false;
+    byId("logo-text").hidden = true;
+  }
+
+  logo.addEventListener("load", showLogo);
+  if (logo.complete && logo.naturalWidth) showLogo();
+
+  if (!motion.matches) {
+    const intro = byId("intro");
+    const main = byId("main");
+    const skip = byId("skip");
+    intro.hidden = false;
+    main.inert = true;
+    let leaving = false;
+    const timer = setTimeout(dismissIntro, 3220);
+
+    function dismissIntro() {
+      if (leaving) return;
+      leaving = true;
+      clearTimeout(timer);
+      intro.dataset.leaving = "";
+
+      setTimeout(() => {
+        const focusWasInside = intro.contains(document.activeElement);
+        intro.hidden = true;
+        main.inert = false;
+        if (focusWasInside) byId("headline").focus({ preventScroll: true });
+      }, motion.matches ? 0 : 420);
+    }
+
+    skip.addEventListener("click", dismissIntro);
+    intro.addEventListener("keydown", event => {
+      if (event.key === "Escape") dismissIntro();
+    });
+    skip.focus({ preventScroll: true });
+  }
+
+  const deck = byId("deck");
+  const form = byId("application");
+  const view = byId("view");
+  const status = byId("status");
+  let titles = [];
+  let current = 0;
+  let primary = null;
+  let secondary = null;
+  let grid = false;
+  let moving = false;
+  let sending = false;
+  let gesture = null;
+  const wrap = index => (index + titles.length) % titles.length;
+
+  function refreshChoices() {
+    for (const button of deck.querySelectorAll("[data-role]")) {
+      const role = Number(button.dataset.role);
+      const mainChoice = button.dataset.choice === "primary";
+      button.setAttribute("aria-pressed", String(role === (mainChoice ? primary : secondary)));
+      button.disabled = sending || (!mainChoice && role === primary);
+    }
+
+    byId("preferences").textContent =
+      "Primary: " + (titles[primary - 1] ?? "Required") +
+      " · Secondary: " + (titles[secondary - 1] ?? "Optional");
+
+    byId("submit").disabled = sending || primary === null;
+  }
+
+  function createCard(title, index) {
+    const number = index + 1;
+    const file = "card" + number + ".png";
+    const card = document.createElement("article");
+    card.innerHTML = `
+      <div class="art">
+        <img alt="" draggable="false">
+        <span class="missing" hidden></span>
+      </div>
+      <h3></h3>
+      <div class="choices"></div>
+    `;
+
+    card.querySelector("h3").textContent = title;
+    const image = card.querySelector("img");
+    const fallback = card.querySelector(".missing");
+    fallback.textContent = "Add " + file + " to public/art.";
+    image.addEventListener("error", () => {
+      image.hidden = true;
+      fallback.hidden = false;
+    });
+    image.src = "/art/" + file;
+
+    for (const choice of ["primary", "secondary"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.role = number;
+      button.dataset.choice = choice;
+      button.textContent = choice === "primary" ? "Primary" : "Secondary";
+      button.setAttribute("aria-label", title + " as " + choice + " position");
+
+      button.addEventListener("click", () => {
+        if (choice === "primary") {
+          primary = number;
+          if (secondary === number) secondary = null;
+        } else {
+          secondary = secondary === number ? null : number;
+        }
+
+        status.textContent = "";
+        refreshChoices();
+      });
+
+      card.querySelector(".choices").append(button);
+    }
+    return card;
+  }
+
+  function renderStack(behind = wrap(current + 1)) {
+    const third = behind === wrap(current + 1) ? wrap(current + 2) : wrap(current + 1);
+
+    Array.from(deck.children).forEach((card, index) => {
+      const depth = index === current ? 0 : index === behind ? 1 : index === third ? 2 : -1;
+      card.hidden = !grid && depth < 0;
+      card.inert = !grid && depth !== 0;
+      card.dataset.depth = depth;
+    });
+
+    byId("current-role").textContent = titles[current];
+  }
+
+  function resetDrag() {
+    gesture = null;
+    deck.classList.remove("dragging");
+    deck.style.removeProperty("--slide");
+    deck.style.removeProperty("--turn");
+  }
+
+  async function move({ step = 1, exitSide = -step, fromX = 0 } = {}) {
+    if (moving || grid || !titles.length) return;
+
+    moving = true;
+    const outgoing = deck.children[current];
+    const target = wrap(current + step);
+    const focusWasInCard = outgoing.contains(document.activeElement);
+    renderStack(target);
+
+    let exit;
+    if (!motion.matches) {
+      const exitX = exitSide * (deck.clientWidth + 100);
+
+      exit = outgoing.animate(
+  [
+    {
+      transform: "translateX(" + fromX + "px) rotate(" + (fromX / 18) + "deg)",
+      opacity: 1
+    },
+    {
+      transform: "translateX(" + exitX + "px) rotate(" + (exitSide * 17) + "deg)",
+      opacity: 0
+    }
+  ],
+  { duration: 245, easing: "cubic-bezier(.25,.68,.35,1)", fill: "forwards" }
+);
+
+      await exit.finished.catch(() => {});
+    }
+
+    current = target;
+    resetDrag();
+    renderStack();
+    exit?.cancel();
+    moving = false;
+    if (focusWasInCard) deck.focus({ preventScroll: true });
+  }
+
+  const limitDrag = distance =>
+    Math.max(-deck.clientWidth / 2, Math.min(deck.clientWidth / 2, distance));
+
+  deck.addEventListener("pointerdown", event => {
+    if (grid || moving || gesture || event.button !== 0 ||
+        event.target.closest("button") || !event.target.closest('[data-depth="0"]')) return;
+
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    deck.setPointerCapture(event.pointerId);
+  });
+
+  deck.addEventListener("pointermove", event => {
+    if (gesture?.id !== event.pointerId || motion.matches) return;
+
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!deck.classList.contains("dragging") &&
+        (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy))) return;
+
+    const offset = limitDrag(dx);
+    deck.classList.add("dragging");
+    deck.style.setProperty("--slide", offset + "px");
+    deck.style.setProperty("--turn", offset / 18 + "deg");
+  });
+
+  deck.addEventListener("pointerup", event => {
+    if (gesture?.id !== event.pointerId) return;
+
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    gesture = null;
+
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.15) {
+      resetDrag();
+      return;
+    }
+
+    // Swipe direction controls the animation. Both swipes advance one role.
+    void move({ step: 1, exitSide: dx > 0 ? 1 : -1, fromX: limitDrag(dx) });
+  });
+
+  function cancelDrag(event) {
+    if (gesture?.id === event.pointerId) resetDrag();
+  }
+
+  deck.addEventListener("pointercancel", cancelDrag);
+  deck.addEventListener("lostpointercapture", cancelDrag);
+  byId("back").addEventListener("click", () => void move({ step: -1 }));
+  byId("next").addEventListener("click", () => void move());
+
+  deck.addEventListener("keydown", event => {
+    if (event.target !== deck || grid || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    void move({ step: event.key === "ArrowLeft" ? -1 : 1 });
+  });
+
+  view.addEventListener("click", () => {
+    if (moving) return;
+    resetDrag();
+    grid = !grid;
+    deck.classList.toggle("grid", grid);
+    byId("controls").hidden = grid;
+    view.textContent = grid ? "Back to card stack" : "View all positions";
+    byId("help").textContent = grid
+      ? "Choose a primary and, optionally, a secondary."
+      : "Swipe either way for the next role. Choose a primary and, optionally, a secondary.";
+    renderStack();
+  });
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (sending || primary === null) return;
+
+    const fields = new FormData(form);
+    sending = true;
+    refreshChoices();
+    status.textContent = "Saving application…";
+
+    try {
+      const response = await fetch("/api/applications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: fields.get("name"), email: fields.get("email"), primary, secondary })
+      });
+
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Could not save your application.");
+
+      form.reset();
+      primary = secondary = null;
+      status.textContent = "Application saved. Thanks for applying!";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      sending = false;
+      refreshChoices();
+    }
+  });
+
+  try {
+    const response = await fetch("/roles.json");
+    if (!response.ok) throw new Error();
+    titles = await response.json();
+
+    if (!Array.isArray(titles) || titles.length !== 8 ||
+        !titles.every(title => typeof title === "string" && title.trim())) throw new Error();
+
+    deck.append(...titles.map(createCard));
+    byId("controls").hidden = false;
+    view.disabled = false;
+    renderStack();
+    refreshChoices();
+  } catch {
+    const error = byId("load-error");
+    error.hidden = false;
+    error.textContent = "Could not load the positions. Check the eight titles in public/roles.json.";
+  }
+</script>
+</body>
+</html>
