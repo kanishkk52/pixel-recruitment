@@ -4,16 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Join Pixel Club</title>
+<style>
+  html.intro-pending, html.intro-pending body { background: #000; overflow: hidden; }
+  html.intro-pending #main { visibility: hidden; }
+  html.intro-pending body::before { visibility: hidden; }
+</style>
+<script>
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const root = document.documentElement;
+    root.classList.add("intro-pending");
+    // Reveal the page if the module or images never become available.
+    setTimeout(() => root.classList.remove("intro-pending"), 3500);
+  }
+</script>
 <link rel="stylesheet" href="/style.css">
 </head>
 
 <body>
 <div class="portfolio" id="portfolio-intro" hidden>
   <div class="portfolio-stage" id="portfolio-stage" aria-hidden="true">
-    <div class="portfolio-camera" id="portfolio-camera">
-      <div class="portfolio-wall" id="portfolio-wall"></div>
-    </div>
+    <canvas class="portfolio-canvas" id="portfolio-canvas"></canvas>
     <p class="portfolio-title" id="portfolio-title">We Are Expanding Our Family.</p>
+    <div class="portfolio-mark" id="portfolio-mark"><span>Pixel Club</span></div>
   </div>
   <button id="portfolio-skip" type="button">Skip intro</button>
 </div>
@@ -118,214 +130,11 @@
     image.src = "/art/web/pixel-pattern.webp";
   }
 
-  async function playPortfolioIntro() {
-    if (motion.matches || typeof Element.prototype.animate !== "function") return;
-
-    // portfolio-zoom-images
-    // Run compress-intro.mjs to create these WebPs from your numbered photos.
-    const folder = "/art/intro/web/";
-    const heroNumber = 13;
-    const intro = byId("portfolio-intro");
-    const stage = byId("portfolio-stage");
-    const camera = byId("portfolio-camera");
-    const wall = byId("portfolio-wall");
-    const title = byId("portfolio-title");
-    const main = byId("main");
-    const skip = byId("portfolio-skip");
-    const offsets = ["-8%", "8%", "-2%", "8%", "-8%"];
-    const columns = [];
-    const tiles = new Map();
-    const ready = new Map();
-    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-    const listening = new AbortController();
-    let visitorActed;
-    const interrupted = new Promise(resolve => { visitorActed = resolve; });
-    for (const type of ["pointerdown", "keydown", "scroll"]) {
-      window.addEventListener(type, () => visitorActed("visitor"), {
-        passive: true, once: true, signal: listening.signal
-      });
-    }
-
-    for (let col = 0; col < 5; col++) {
-      const column = document.createElement("div");
-      const track = document.createElement("div");
-      column.className = "portfolio-column";
-      column.style.setProperty("--stagger", offsets[col]);
-      track.className = "portfolio-track";
-      column.append(track);
-      wall.append(column);
-      columns.push(track);
-
-      for (let row = 0; row < 3; row++) {
-        const number = row * 5 + col + 1;
-        const tile = document.createElement("div");
-        const photo = document.createElement("img");
-        tile.className = "portfolio-tile";
-        photo.className = "portfolio-photo";
-        photo.alt = "";
-        photo.decoding = "async";
-        photo.fetchPriority = number === heroNumber ? "high" : "low";
-        tile.append(photo);
-        track.append(tile);
-        tiles.set(number, { tile, photo });
-      }
-    }
-
-    let enoughLoaded;
-    const collageReady = new Promise(resolve => { enoughLoaded = resolve; });
-
-    async function loadTile(number) {
-      const entry = tiles.get(number);
-      entry.photo.src = folder + number + ".webp";
-      try {
-        await entry.photo.decode();
-      } catch {
-        return;
-      }
-      entry.tile.dataset.ready = "";
-      ready.set(number, entry);
-      if (ready.size >= 8) enoughLoaded();
-    }
-
-    const preferred = loadTile(heroNumber);
-    const loading = Promise.all([
-      preferred,
-      ...[...tiles.keys()].filter(number => number !== heroNumber).map(loadTile)
-    ]);
-
-    const result = await Promise.race([
-      Promise.all([preferred, collageReady]).then(() => "ready"),
-      loading.then(() => "complete"),
-      delay(3600).then(() => "timeout"),
-      interrupted
-    ]);
-    listening.abort();
-
-    if (result === "visitor" || motion.matches || ready.size < 5) {
-      wall.replaceChildren();
-      return;
-    }
-
-    const selected = [heroNumber, 8, 3, 12, 14, ...ready.keys()].find(number => ready.has(number));
-    const hero = ready.get(selected).tile;
-    let closing = false;
-    const animations = [];
-
-    function animate(element, frames, options) {
-      const animation = element.animate(frames, options);
-      animations.push(animation);
-      return animation;
-    }
-
-    async function closeIntro() {
-      if (closing) return;
-      closing = true;
-
-      const opacity = getComputedStyle(intro).opacity;
-      for (const animation of animations) animation.pause();
-      await intro.animate(
-        [{ opacity }, { opacity: 0 }],
-        { duration: motion.matches ? 0 : 360, easing: "ease-in-out", fill: "forwards" }
-      ).finished.catch(() => {});
-
-      const restoreFocus = intro.contains(document.activeElement);
-      intro.hidden = true;
-      main.inert = false;
-      document.documentElement.classList.remove("intro-active");
-      for (const animation of animations) animation.cancel();
-      wall.replaceChildren();
-      if (restoreFocus) byId("headline").focus({ preventScroll: true });
-    }
-
-    skip.addEventListener("click", closeIntro, { once: true });
-    intro.addEventListener("keydown", event => {
-      if (event.key === "Escape") closeIntro();
-    });
-    document.documentElement.classList.add("intro-active");
-    intro.hidden = false;
-    intro.style.opacity = "0";
-    main.inert = true;
-    skip.focus({ preventScroll: true });
-
-    const frame = stage.getBoundingClientRect();
-    const tile = hero.getBoundingClientRect();
-    if (!frame.width || !frame.height || !tile.width || !tile.height) {
-      await closeIntro();
-      return;
-    }
-    const x = tile.left - frame.left + tile.width / 2;
-    const y = tile.top - frame.top + tile.height / 2;
-    const cover = Math.max(frame.width / tile.width, frame.height / tile.height) * 1.015;
-
-    function cameraAt(scale, pan) {
-      const tx = (frame.width / 2 - x * scale) * pan;
-      const ty = (frame.height / 2 - y * scale) * pan;
-      return "translate3d(" + tx + "px," + ty + "px,0) scale(" + scale + ")";
-    }
-
-    // Center rises first, inner columns descend, then the outside columns rise.
-    const timing = [
-      { delay: 470, direction: 1 },
-      { delay: 270, direction: -1 },
-      { delay: 0, direction: 1 },
-      { delay: 270, direction: -1 },
-      { delay: 470, direction: 1 }
-    ];
-
-    columns.forEach((column, index) => {
-      const move = timing[index];
-      const distance = (frame.height + 80) * move.direction;
-      animate(column, [
-        { transform: "translate3d(0," + distance + "px,0)" },
-        { transform: "translate3d(0,0,0)" }
-      ], {
-        duration: index === 2 ? 1370 : 1090,
-        delay: move.delay,
-        easing: "cubic-bezier(.18,.7,.22,1)",
-        fill: "both"
-      });
-    });
-
-    const duration = 3100;
-    const zoom = animate(camera, [
-      { transform: cameraAt(1, 0), offset: 0 },
-      { transform: cameraAt(1, 0), offset: .38, easing: "cubic-bezier(.3,.1,.44,1)" },
-      { transform: cameraAt(Math.min(1.48, cover), .84), offset: .62, easing: "cubic-bezier(.46,.04,.2,1)" },
-      { transform: cameraAt(cover, 1), offset: .86 },
-      { transform: cameraAt(cover, 1), offset: 1 }
-    ], { duration, fill: "both" });
-
-    animate(title, [
-      { opacity: 0, transform: "translateY(7px)", offset: 0 },
-      { opacity: 0, transform: "translateY(7px)", offset: .79 },
-      { opacity: 1, transform: "translateY(0)", offset: .91 },
-      { opacity: 1, transform: "translateY(0)", offset: 1 }
-    ], { duration, fill: "both" });
-
-    animate(intro, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, fill: "both" });
-    intro.style.removeProperty("opacity");
-
-    // Swap in the large hero inside the same tile, with the same crop.
-    if (selected === heroNumber && !navigator.connection?.saveData) {
-      const detail = new Image();
-      detail.alt = "";
-      detail.className = "portfolio-photo portfolio-detail";
-      detail.decoding = "async";
-      detail.src = folder + heroNumber + "-hero.webp";
-      void detail.decode().then(() => {
-        if (closing) return;
-        hero.append(detail);
-        animate(detail, [{ opacity: 0 }, { opacity: 1 }], { duration: 230, fill: "both" });
-      }).catch(() => {});
-    }
-
-    await zoom.finished.catch(() => {});
-    await closeIntro();
-  }
-
   loadPattern();
-  void playPortfolioIntro();
+  import("/portfolio-intro.js").then(module => module.playPortfolioIntro()).catch(error => {
+    document.documentElement.classList.remove("intro-pending");
+    console.error(error);
+  });
 
   const deck = byId("deck");
   const form = byId("application");

@@ -47,41 +47,30 @@
   /* Full-screen portfolio intro */
   .portfolio {
     position: fixed; inset: 0; z-index: 10; overflow: hidden;
-    background: #0d0e10; color: #fff;
+    background: #000; color: #fff;
   }
   .portfolio-stage {
     position: absolute; inset: 0; overflow: hidden; isolation: isolate;
   }
-  .portfolio-camera {
-    position: absolute; inset: 0; transform-origin: 0 0; will-change: transform;
-  }
-  .portfolio-wall {
-    --tile-width: clamp(145px, 24vw, 390px);
-    --tile-height: clamp(135px, 29svh, 330px);
-    --gutter: clamp(9px, 1.24vw, 24px);
-    position: absolute; top: 50%; left: 50%; display: grid;
-    grid-template-columns: repeat(5, var(--tile-width)); gap: var(--gutter);
-    transform: translate(-50%, -50%);
-  }
-  .portfolio-column { transform: translateY(var(--stagger)); }
-  .portfolio-track { display: grid; gap: var(--gutter); will-change: transform; }
-  .portfolio-tile {
-    position: relative; width: 100%; height: var(--tile-height); overflow: hidden;
-  }
-  .portfolio-tile:not([data-ready]) { visibility: hidden; }
-  .portfolio-photo {
+  .portfolio-canvas {
     position: absolute; inset: 0; display: block; width: 100%; height: 100%;
-    object-fit: cover; object-position: center;
   }
-  .portfolio-detail { opacity: 0; }
   .portfolio-title {
-    position: absolute; inset: 0; display: grid; place-items: center;
+    position: absolute; inset: 0; z-index: 2; display: grid; place-items: center;
     margin: 0; padding: 1.35rem; opacity: 0; pointer-events: none;
-    background: radial-gradient(ellipse at center, #090b1063, transparent 70%);
     color: #fff;
     font: 500 clamp(2.15rem, 5vw, 5.1rem) / 1.02 Nohemi, system-ui, sans-serif;
     text-align: center; text-wrap: balance; letter-spacing: -.052em;
     text-shadow: 0 3px 20px #000a;
+  }
+  .portfolio-mark {
+    position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
+    opacity: 0; pointer-events: none;
+    color: #fff; font: 500 clamp(2rem, 5vw, 3.5rem) / 1 Nohemi, system-ui, sans-serif;
+  }
+  .portfolio-mark img {
+    width: clamp(82px, 15vmin, 142px); aspect-ratio: 1;
+    object-fit: contain; border-radius: 50%;
   }
   #portfolio-skip {
     position: absolute; z-index: 1;
@@ -89,13 +78,6 @@
     bottom: max(1rem, env(safe-area-inset-bottom));
     background: #141720e8; color: #fff; border-color: #e3e9ff66;
   }
-  @media (max-width: 600px) {
-    .portfolio-wall {
-      --tile-width: clamp(92px, 34vw, 190px);
-      --tile-height: clamp(125px, 29svh, 260px);
-    }
-  }
-
   main { max-width: 68rem; margin: auto; padding: 1.2rem 1.1rem 3rem; overflow-x: clip; }
   header, .toolbar, .choices { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
   header, .toolbar { justify-content: space-between; }

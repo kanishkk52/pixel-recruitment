@@ -51,6 +51,7 @@ if (process.argv.includes("--list")) {
 
   register("index.html", "text/html; charset=utf-8");
   register("style.css", css);
+  register("portfolio-intro.js", "text/javascript; charset=utf-8");
   register("roles.json", "application/json; charset=utf-8");
   register("fonts/nohemi-regular.ttf", "font/ttf");
   register("fonts/nohemi-medium.ttf", "font/ttf");
@@ -66,7 +67,7 @@ if (process.argv.includes("--list")) {
     }
   }
 
-  for (let i = 1; i <= 15; i++) {
+  for (let i = 1; i <= 16; i++) {
     register("art/intro/web/" + i + ".webp", webp);
   }
   register("art/intro/web/13-hero.webp", webp);
@@ -78,9 +79,7 @@ if (process.argv.includes("--list")) {
   register("art/pixel-badge.webp", webp);
   register("pixel-polish.css", css);
   register("pixel-polish.js", "text/javascript; charset=utf-8");
-  for (let i = 1; i <= 8; i++) {
-    register("art/stick" + i + ".png", png);
-  }
+  for (let i = 1; i <= 8; i++) register("art/stick" + i + ".png", png);
 
   const insert = db.prepare(`
     INSERT INTO applications (name, email, primary_role, secondary_role)
@@ -156,15 +155,11 @@ if (process.argv.includes("--list")) {
     if (!applicant || applicant.length > 100) {
       return json(res, 400, { error: "Enter a name of up to 100 characters." });
     }
-
     if (contact.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
       return json(res, 400, { error: "Enter a valid email address." });
     }
-
     if (!validRole(primary) || (secondary != null && (!validRole(secondary) || secondary === primary))) {
-      return json(res, 400, {
-        error: "Choose a primary and, optionally, a different secondary position."
-      });
+      return json(res, 400, { error: "Choose a primary and, optionally, a different secondary position." });
     }
 
     try {

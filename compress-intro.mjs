@@ -10,7 +10,7 @@ const photos = new Map();
 
 for (const entry of entries) {
   if (!entry.isFile()) continue;
-  const match = /^0?([1-9]|1[0-5])\.(png|jpe?g|webp)$/i.exec(entry.name);
+  const match = /^0?([1-9]|1[0-6])\.(png|jpe?g|webp)$/i.exec(entry.name);
   if (!match) continue;
 
   const number = Number(match[1]);
@@ -40,10 +40,10 @@ for (const [number, source] of [...photos].sort(([a], [b]) => a - b)) {
   thumbnails += (await save(source, join(output, number + ".webp"), 480, 640, 83)).size;
 }
 
-const hero = await save(photos.get(13), join(output, "13-hero.webp"), 1920, 2000, 91);
+const hero = await save(photos.get(13), join(output, "13-hero.webp"), 2560, 2560, 94);
 const size = bytes => (bytes / 1_000_000).toFixed(2) + " MB";
 
 console.log("Originals: " + size(originals));
-console.log("15 collage tiles: " + size(thumbnails));
+console.log(photos.size + " collage tiles: " + size(thumbnails));
 console.log("High-resolution hero: " + size(hero.size));
 console.log("Created public/art/intro/web. Original PNG and JPG files are untouched.");
