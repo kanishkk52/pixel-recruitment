@@ -29,18 +29,289 @@ function fit(image, width, height, cover = false) {
   return [image.naturalWidth * scale, image.naturalHeight * scale];
 }
 
-function addIntroSound({
-  intro,
-  started,
-  duration,
-  centerAt,
-  zoomEnd,
-  logoStart,
-  fadeStart,
-  signal
-}) {
+function createStartScreen(intro) {
+  const screen = document.createElement("div");
+  screen.tabIndex = -1;
+  screen.setAttribute("aria-label", "Pixel Club intro");
+
+  Object.assign(screen.style, {
+    position: "absolute",
+    inset: "0",
+    zIndex: "4",
+    display: "grid",
+    placeItems: "center",
+    padding: "1.5rem 1.5rem 5rem",
+    background: "#070910",
+    outline: "none",
+    pointerEvents: "none"
+  });
+
+  const pattern = document.createElement("div");
+  pattern.setAttribute("aria-hidden", "true");
+
+  const patternMask = [
+    'var(--pattern-image, url("/art/web/pixel-pattern.webp"))',
+    "0 0 / clamp(300px, 52vw, 600px) auto repeat"
+  ].join(" ");
+
+  Object.assign(pattern.style, {
+    position: "absolute",
+    inset: "0",
+    background: "var(--pattern, #fff)",
+    opacity: "var(--pattern-opacity, .075)",
+    WebkitMask: patternMask,
+    mask: patternMask
+  });
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("aria-label", "Tap here to play the intro with sound");
+
+  Object.assign(button.style, {
+    position: "relative",
+    display: "grid",
+    justifyItems: "center",
+    gap: "1.25rem",
+    padding: "1.5rem",
+    border: "0",
+    borderRadius: "1.25rem",
+    background: "transparent",
+    color: "#fff",
+    textAlign: "center",
+    pointerEvents: "auto"
+  });
+
+  const logo = document.createElement("span");
+  logo.textContent = "Pixel Club";
+
+  Object.assign(logo.style, {
+    width: "clamp(130px, 34vmin, 260px)",
+    aspectRatio: "1",
+    display: "grid",
+    placeItems: "center",
+    color: "#b3c4ff",
+    font: "500 clamp(1.5rem, 5vmin, 2.7rem) Nohemi, system-ui, sans-serif"
+  });
+
+  const label = document.createElement("span");
+  label.textContent = "Tap Here";
+
+  Object.assign(label.style, {
+    color: "#d5dfff",
+    opacity: ".62",
+    font: "400 clamp(1rem, 2.6vmin, 1.2rem) Working, system-ui, sans-serif",
+    letterSpacing: ".02em"
+  });
+
+  button.append(logo, label);
+  screen.append(pattern, button);
+  intro.append(screen);
+
+  const pulse = logo.animate([
+    { transform: "scale(.96)", opacity: .84 },
+    { transform: "scale(1.045)", opacity: 1 },
+    { transform: "scale(.96)", opacity: .84 }
+  ], {
+    duration: 2300,
+    easing: "ease-in-out",
+    iterations: Infinity
+  });
+
+  let fade;
+
+  function remove() {
+    pulse.cancel();
+    fade?.cancel();
+    screen.remove();
+  }
+
+  return {
+    button,
+    focus() {
+      screen.focus({ preventScroll: true });
+    },
+    setLogo(image) {
+      const preview = image.cloneNode();
+      preview.alt = "";
+
+      Object.assign(preview.style, {
+        display: "block",
+        width: "100%",
+        height: "100%",
+        objectFit: "contain"
+      });
+
+      logo.replaceChildren(preview);
+    },
+    fadeOut() {
+      fade = screen.animate(
+        [{ opacity: 1 }, { opacity: 0 }],
+        {
+          duration: 650,
+          easing: "cubic-bezier(.45, 0, .25, 1)",
+          fill: "forwards"
+        }
+      );
+
+      void fade.finished.then(remove, () => {});
+    },
+    remove
+  };
+}
+
+function openIntroAudio() {
   const Audio = window.AudioContext ?? window.webkitAudioContext;
-  if (!Audio) return;
+  if (!Audio) return null;
+
+  let context;
+
+  try {
+    context = new Audio();
+  } catch {
+    return null;
+  }
+
+  const volume = context.createGain();
+  volume.gain.value = 0;
+  volume.connect(context.destination);
+
+  // Run this directly inside the tap handler to unlock sound.
+  const ready = context.resume().then(
+    () => context.state === "running",
+    () => false
+  );
+
+  return { context, volume, ready };
+}
+
+function releaseIntroAudio(audio) {
+  if (!audio) return;
+
+  const { context, volume } = audio;
+
+  if (context.state !== "running") {
+    void context.close().catch(() => {});
+    return;
+  }
+
+  const now = context.currentTime;
+  volume.gain.cancelScheduledValues(now);
+  volume.gain.setTargetAtTime(0, now, .025);
+
+  setTimeout(() => {
+    void context.close().catch(() => {});
+  }, 120);
+}
+
+function playIntroScore(audio, timeline) {
+  const { context, volume } = audio;
+  const { started, duration, centerAt, zoomEnd, logoStart, fadeStart } = timeline;
+  const elapsed = Math.max(0, (performance.now() - started) / 1000);
+  const remaining = duration - elapsed;
+
+  if (remaining <= 0) return false;
+
+  const now = context.currentTime;
+  const end = now + remaining;
+  const attackEnd = now + Math.min(.12, remaining * .25);
+  const level = .28 * (1 - ease(fadeStart, duration, elapsed));
+  const releaseStart = Math.max(attackEnd, now + fadeStart - elapsed);
+
+  volume.gain.linearRampToValueAtTime(level, attackEnd);
+
+  if (releaseStart > attackEnd) {
+    volume.gain.setValueAtTime(level, releaseStart);
+  }
+
+  volume.gain.linearRampToValueAtTime(0, end);
+
+  // Join at the matching point if the visitor unmutes partway through.
+  function play(source, points, destination = volume) {
+    const firstFuture = points.findIndex(([time]) => time > elapsed);
+    if (firstFuture === -1) return;
+
+    const envelope = context.createGain();
+    source.connect(envelope);
+    envelope.connect(destination);
+
+    const [nextTime, nextLevel] = points[firstFuture];
+    const previous = points[firstFuture - 1];
+    const currentLevel = previous
+      ? previous[1] + (nextLevel - previous[1]) *
+        (elapsed - previous[0]) / (nextTime - previous[0])
+      : 0;
+
+    envelope.gain.setValueAtTime(currentLevel, now);
+
+    for (const [time, value] of points.slice(firstFuture)) {
+      envelope.gain.linearRampToValueAtTime(value, now + time - elapsed);
+    }
+
+    source.start(now + Math.max(0, points[0][0] - elapsed));
+    source.stop(end);
+  }
+
+  function tone(frequency, points, type = "sine") {
+    const oscillator = context.createOscillator();
+    oscillator.type = type;
+    oscillator.frequency.value = frequency;
+    play(oscillator, points);
+  }
+
+  // Quiet tones under the collage and zoom.
+  tone(146.83, [[0, 0], [.85, .14], [zoomEnd, .12], [duration, 0]]);
+  tone(220, [[.25, 0], [centerAt, .065], [3.5, .055], [duration, 0]]);
+
+  if (elapsed < 3.55) {
+    const buffer = context.createBuffer(
+      1, context.sampleRate, context.sampleRate
+    );
+    const samples = buffer.getChannelData(0);
+
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = Math.random() * 2 - 1;
+    }
+
+    const air = context.createBufferSource();
+    air.buffer = buffer;
+    air.loop = true;
+
+    const filter = context.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.Q.value = .55;
+
+    const sweep = clamp(elapsed / zoomEnd, 0, 1);
+    filter.frequency.setValueAtTime(220 + 480 * sweep, now);
+
+    if (elapsed < zoomEnd) {
+      filter.frequency.linearRampToValueAtTime(
+        700, now + zoomEnd - elapsed
+      );
+    }
+
+    filter.connect(volume);
+    play(air, [[0, 0], [centerAt, .11], [zoomEnd, .22], [3.55, 0]], filter);
+  }
+
+  // The logo chime.
+  tone(329.63, [
+    [logoStart, 0],
+    [logoStart + .32, .15],
+    [logoStart + 1.10, .065],
+    [duration, 0]
+  ], "triangle");
+
+  tone(440, [
+    [logoStart + .18, 0],
+    [logoStart + .55, .075],
+    [duration, 0]
+  ]);
+
+  return true;
+}
+
+function addIntroSoundControls(intro, initialAudio, timeline, signal) {
+  if (!(window.AudioContext ?? window.webkitAudioContext)) return;
 
   const button = document.createElement("button");
   button.type = "button";
@@ -58,181 +329,43 @@ function addIntroSound({
 
   intro.append(button);
 
-  let audio = null;
+  let activeAudio = null;
 
-  function stopSound() {
-    if (!audio) return;
-
-    const { context, volume } = audio;
-    audio = null;
+  function stop() {
+    const audio = activeAudio;
+    activeAudio = null;
+    releaseIntroAudio(audio);
     button.textContent = "Enable sound";
-
-    if (context.state === "running") {
-      const now = context.currentTime;
-      volume.gain.cancelScheduledValues(now);
-      volume.gain.setTargetAtTime(0, now, .025);
-
-      setTimeout(() => {
-        void context.close().catch(() => {});
-      }, 120);
-    } else {
-      void context.close().catch(() => {});
-    }
   }
 
-  async function startSound(automatic = false) {
-    if (audio || signal.aborted) return;
+  async function start(audio) {
+    if (!audio) return;
 
-    let context;
-
-    try {
-      context = new Audio();
-    } catch {
-      return;
-    }
-
-    const volume = context.createGain();
-    volume.gain.value = 0;
-    volume.connect(context.destination);
-
-    const session = { context, volume };
-    audio = session;
-
-    try {
-      if (automatic) {
-        // A blocked autoplay request can stay pending until a user gesture.
-        await Promise.race([context.resume(), wait(250)]);
-      } else {
-        await context.resume();
-      }
-    } catch {
-      if (audio === session) stopSound();
-      return;
-    }
-
-    if (audio !== session) return;
-
-    const elapsed = (performance.now() - started) / 1000;
-    if (context.state !== "running" || elapsed >= duration) {
-      stopSound();
-      return;
-    }
-
+    activeAudio = audio;
     button.textContent = "Mute sound";
 
-    const now = context.currentTime;
-    const end = now + duration - elapsed;
-    const attackEnd = Math.min(now + .12, end);
-    const level = .28 * (1 - ease(fadeStart, duration, elapsed));
+    const ready = await audio.ready;
+    if (activeAudio !== audio || signal.aborted) return;
 
-    volume.gain.linearRampToValueAtTime(level, attackEnd);
-    volume.gain.setValueAtTime(
-      level,
-      Math.max(attackEnd, now + fadeStart - elapsed)
-    );
-    volume.gain.linearRampToValueAtTime(0, end);
-
-    // Join the soundtrack at the current point if sound is enabled late.
-    function play(source, points, destination = volume) {
-      const firstFuture = points.findIndex(([time]) => time > elapsed);
-      if (firstFuture === -1) return;
-
-      const envelope = context.createGain();
-      source.connect(envelope);
-      envelope.connect(destination);
-
-      const [nextTime, nextLevel] = points[firstFuture];
-      const previous = points[firstFuture - 1];
-      const currentLevel = previous
-        ? previous[1] + (nextLevel - previous[1]) *
-          (elapsed - previous[0]) / (nextTime - previous[0])
-        : 0;
-
-      envelope.gain.setValueAtTime(currentLevel, now);
-
-      for (const [time, value] of points.slice(firstFuture)) {
-        envelope.gain.linearRampToValueAtTime(value, now + time - elapsed);
-      }
-
-      source.start(now + Math.max(0, points[0][0] - elapsed));
-      source.stop(end);
+    if (!ready || !playIntroScore(audio, timeline)) {
+      stop();
     }
-
-    function tone(frequency, points, type = "sine") {
-      const oscillator = context.createOscillator();
-      oscillator.type = type;
-      oscillator.frequency.value = frequency;
-      play(oscillator, points);
-    }
-
-    // A warm, quiet bed under the collage and zoom.
-    tone(146.83, [[0, 0], [.85, .14], [zoomEnd, .12], [duration, 0]]);
-    tone(220, [[.25, 0], [centerAt, .065], [3.5, .055], [duration, 0]]);
-
-    // Filtered air swells with the camera push.
-    if (elapsed < 3.55) {
-      const buffer = context.createBuffer(
-        1, context.sampleRate, context.sampleRate
-      );
-      const samples = buffer.getChannelData(0);
-
-      for (let i = 0; i < samples.length; i++) {
-        samples[i] = Math.random() * 2 - 1;
-      }
-
-      const air = context.createBufferSource();
-      air.buffer = buffer;
-      air.loop = true;
-
-      const filter = context.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.Q.value = .55;
-
-      const sweep = clamp(elapsed / zoomEnd, 0, 1);
-      filter.frequency.setValueAtTime(220 + 480 * sweep, now);
-
-      if (elapsed < zoomEnd) {
-        filter.frequency.linearRampToValueAtTime(
-          700, now + zoomEnd - elapsed
-        );
-      }
-
-      filter.connect(volume);
-      play(air, [[0, 0], [centerAt, .11], [zoomEnd, .22], [3.55, 0]], filter);
-    }
-
-    // Two gentle notes bloom with the logo.
-    tone(329.63, [
-      [logoStart, 0],
-      [logoStart + .32, .15],
-      [logoStart + 1.10, .065],
-      [duration, 0]
-    ], "triangle");
-
-    tone(440, [
-      [logoStart + .18, 0],
-      [logoStart + .55, .075],
-      [duration, 0]
-    ]);
   }
 
   button.addEventListener("click", () => {
-    if (audio?.context.state === "running") {
-      stopSound();
-      return;
+    if (activeAudio) {
+      stop();
+    } else {
+      void start(openIntroAudio());
     }
-
-    // Clear any pending autoplay attempt and retry from the user gesture.
-    stopSound();
-    void startSound();
   });
 
   signal.addEventListener("abort", () => {
-    stopSound();
+    stop();
     button.remove();
   }, { once: true });
 
-  void startSound(true);
+  void start(initialAudio);
 }
 
 export async function playPortfolioIntro() {
@@ -252,9 +385,9 @@ export async function playPortfolioIntro() {
   const mark = document.getElementById("portfolio-mark");
   const skip = document.getElementById("portfolio-skip");
   const main = document.getElementById("main");
-  const context = canvas.getContext("2d", { alpha: false });
+  const context = canvas?.getContext("2d", { alpha: false });
 
-  if (!context) {
+  if (!intro || !stage || !title || !mark || !skip || !main || !context) {
     revealPage();
     return;
   }
@@ -265,35 +398,87 @@ export async function playPortfolioIntro() {
   const heroNumber = 13;
   const belowHeroNumber = 16;
   const photos = new Map();
-  const startup = new AbortController();
+  const playback = new AbortController();
+  const startScreen = createStartScreen(intro);
+  const originalSkipZIndex = skip.style.zIndex;
 
-  let userInteracted;
   let detailedHero;
+  let pendingFrame = 0;
+  let skipTime;
+  let playing = false;
+  let primedAudio = null;
+  let resolveStart;
 
-  const interrupted = new Promise(resolve => {
-    userInteracted = resolve;
+  const startRequested = new Promise(resolve => {
+    resolveStart = resolve;
   });
 
-  for (const type of ["pointerdown", "keydown", "scroll"]) {
-    window.addEventListener(type, () => userInteracted("visitor"), {
-      once: true,
-      passive: true,
-      signal: startup.signal
-    });
+  function finish() {
+    if (playback.signal.aborted) return;
+
+    const focused = intro.contains(document.activeElement);
+
+    cancelAnimationFrame(pendingFrame);
+    playback.abort();
+    releaseIntroAudio(primedAudio);
+    primedAudio = null;
+    resolveStart(false);
+    startScreen.remove();
+    skip.style.zIndex = originalSkipZIndex;
+
+    intro.hidden = true;
+    main.inert = false;
+    root.classList.remove("intro-active");
+    revealPage();
+
+    canvas.width = 1;
+    canvas.height = 1;
+
+    if (focused) {
+      document.getElementById("headline")?.focus({ preventScroll: true });
+    }
   }
 
-  const highResolution = loadImage(
-    folder + heroNumber + "-hero.webp", "high"
-  ).then(image => {
-    detailedHero = image;
-  });
+  function requestSkip() {
+    if (playing) {
+      skipTime ??= performance.now();
+    } else {
+      finish();
+    }
+  }
+
+  skip.addEventListener("click", requestSkip, { signal: playback.signal });
+
+  intro.addEventListener("keydown", event => {
+    if (event.key === "Escape") requestSkip();
+  }, { signal: playback.signal });
+
+  motion.addEventListener("change", () => {
+    if (motion.matches) finish();
+  }, { signal: playback.signal });
+
+  startScreen.button.addEventListener("click", () => {
+    primedAudio = openIntroAudio();
+    startScreen.button.disabled = true;
+    resolveStart(true);
+  }, { once: true, signal: playback.signal });
+
+  // Keep Skip visible above the patterned start screen and its crossfade.
+  skip.style.zIndex = "5";
+  root.classList.add("intro-active");
+  intro.style.opacity = "1";
+  intro.hidden = false;
+  main.inert = true;
+  revealPage();
+  startScreen.focus();
 
   void (async () => {
-    const logo = await loadImage("/art/logo.png", "low")
-      ?? await loadImage("/art/web/logo.webp", "low");
+    const logo = await loadImage("/art/logo.png", "high")
+      ?? await loadImage("/art/web/logo.webp", "high");
 
-    if (!logo) return;
+    if (!logo || playback.signal.aborted) return;
 
+    startScreen.setLogo(logo);
     logo.alt = "Pixel Club";
 
     Object.assign(logo.style, {
@@ -309,6 +494,12 @@ export async function playPortfolioIntro() {
     mark.replaceChildren(logo);
   })();
 
+  const highResolution = loadImage(
+    folder + heroNumber + "-hero.webp", "high"
+  ).then(image => {
+    detailedHero = image;
+  });
+
   const loading = Promise.all(
     Array.from({ length: belowHeroNumber }, async (_, index) => {
       const number = index + 1;
@@ -321,25 +512,24 @@ export async function playPortfolioIntro() {
     })
   );
 
-  const result = await Promise.race([
+  const assetsReady = Promise.race([
     Promise.all([loading, highResolution]),
-    wait(3000),
-    interrupted
-  ]);
+    wait(5000)
+  ]).then(() => {
+    const ready = photos.size >= 6 && Boolean(detailedHero) && stage.isConnected;
+    if (!ready) finish();
+    return ready;
+  });
 
-  startup.abort();
-
-  if (
-    result === "visitor" ||
-    motion.matches ||
-    !root.classList.contains("intro-pending") ||
-    photos.size < 6 ||
-    !detailedHero ||
-    !stage.isConnected
-  ) {
-    revealPage();
+  if (!(await startRequested) || !(await assetsReady) || playback.signal.aborted) {
     return;
   }
+
+  if (primedAudio) {
+    await Promise.race([primedAudio.ready, wait(350)]);
+  }
+
+  if (playback.signal.aborted) return;
 
   const gallery = [...photos.entries()]
     .filter(([number]) => number !== heroNumber)
@@ -357,13 +547,9 @@ export async function playPortfolioIntro() {
     { delay: .43, end: 1.46, direction: 1 }
   ];
 
-  let pendingFrame = 0;
-  let skipTime;
   let width;
   let height;
   let metrics;
-
-  const playback = new AbortController();
 
   function measure() {
     width = stage.clientWidth;
@@ -412,44 +598,6 @@ export async function playPortfolioIntro() {
     };
   }
 
-  function finish() {
-    cancelAnimationFrame(pendingFrame);
-
-    const focused = intro.contains(document.activeElement);
-    playback.abort();
-
-    intro.hidden = true;
-    main.inert = false;
-    root.classList.remove("intro-active");
-    revealPage();
-
-    canvas.width = 1;
-    canvas.height = 1;
-
-    if (focused) {
-      document.getElementById("headline").focus({ preventScroll: true });
-    }
-  }
-
-  function requestSkip() {
-    skipTime ??= performance.now();
-  }
-
-  skip.addEventListener("click", requestSkip, { signal: playback.signal });
-
-  intro.addEventListener("keydown", event => {
-    if (event.key === "Escape") requestSkip();
-  }, { signal: playback.signal });
-
-  window.addEventListener("resize", measure, {
-    passive: true,
-    signal: playback.signal
-  });
-
-  intro.style.opacity = "1";
-  root.classList.add("intro-active");
-  intro.hidden = false;
-  main.inert = true;
   measure();
 
   if (!metrics) {
@@ -457,28 +605,32 @@ export async function playPortfolioIntro() {
     return;
   }
 
+  window.addEventListener("resize", measure, {
+    passive: true,
+    signal: playback.signal
+  });
+
+  playing = true;
   skip.focus({ preventScroll: true });
 
   const started = performance.now();
   const centerAt = 1.46;
   const zoomEnd = 2.87;
-
-  // Logo and final crossfade timing, in seconds.
   const logoStart = 3.87;
   const logoEnd = 5.47;
   const fadeStart = 5.72;
   const duration = 6.55;
 
-  addIntroSound({
-    intro,
+  addIntroSoundControls(intro, primedAudio, {
     started,
     duration,
     centerAt,
     zoomEnd,
     logoStart,
-    fadeStart,
-    signal: playback.signal
-  });
+    fadeStart
+  }, playback.signal);
+
+  primedAudio = null;
 
   function render(now) {
     const time = Math.max(0, (now - started) / 1000);
@@ -504,7 +656,7 @@ export async function playPortfolioIntro() {
     const centerX = width / 2;
     const centerY = height / 2;
 
-    // The center column brings the hero into position before the camera zooms.
+    // The hero reaches center through the collage scroll.
     offsets[2] = -rowStride + height * .62 * (1 - ease(0, centerAt, time));
     const heroY = rowStart + 2 * rowStride + offsets[2];
     const push = ease(centerAt, zoomEnd, time);
@@ -578,6 +730,7 @@ export async function playPortfolioIntro() {
     pendingFrame = requestAnimationFrame(render);
   }
 
+  // Paint the first collage frame before fading the patterned screen over it.
   render(started);
-  revealPage();
+  startScreen.fadeOut();
 }
