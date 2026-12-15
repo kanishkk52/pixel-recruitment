@@ -227,3 +227,6 @@ article { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+#headline:focus {
+  outline: none;
+}
