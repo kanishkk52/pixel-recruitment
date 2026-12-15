@@ -4,8 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node server.mjs --lan"
+    "build": "npm test && node verify-deployment.mjs",
+    "test": "node --test",
+    "start": "node --env-file-if-exists=.env server.mjs --lan"
   },
   "keywords": [],
   "author": "",
