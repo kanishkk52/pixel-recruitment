@@ -65,23 +65,23 @@ function addIntroSound({
 
     const { context, volume } = audio;
     audio = null;
-
-    const now = context.currentTime;
-    volume.gain.cancelScheduledValues(now);
-    volume.gain.setTargetAtTime(0, now, .025);
-
-    setTimeout(() => {
-      void context.close().catch(() => {});
-    }, 120);
-
     button.textContent = "Enable sound";
+
+    if (context.state === "running") {
+      const now = context.currentTime;
+      volume.gain.cancelScheduledValues(now);
+      volume.gain.setTargetAtTime(0, now, .025);
+
+      setTimeout(() => {
+        void context.close().catch(() => {});
+      }, 120);
+    } else {
+      void context.close().catch(() => {});
+    }
   }
 
-  button.addEventListener("click", async () => {
-    if (audio) {
-      stopSound();
-      return;
-    }
+  async function startSound(automatic = false) {
+    if (audio || signal.aborted) return;
 
     let context;
 
@@ -99,7 +99,12 @@ function addIntroSound({
     audio = session;
 
     try {
-      await context.resume();
+      if (automatic) {
+        // A blocked autoplay request can stay pending until a user gesture.
+        await Promise.race([context.resume(), wait(250)]);
+      } else {
+        await context.resume();
+      }
     } catch {
       if (audio === session) stopSound();
       return;
@@ -108,7 +113,7 @@ function addIntroSound({
     if (audio !== session) return;
 
     const elapsed = (performance.now() - started) / 1000;
-    if (elapsed >= duration) {
+    if (context.state !== "running" || elapsed >= duration) {
       stopSound();
       return;
     }
@@ -127,7 +132,7 @@ function addIntroSound({
     );
     volume.gain.linearRampToValueAtTime(0, end);
 
-    // Start each sound at the point the intro has already reached.
+    // Join the soundtrack at the current point if sound is enabled late.
     function play(source, points, destination = volume) {
       const firstFuture = points.findIndex(([time]) => time > elapsed);
       if (firstFuture === -1) return;
@@ -160,7 +165,7 @@ function addIntroSound({
       play(oscillator, points);
     }
 
-    // Warm, quiet tones under the collage and zoom.
+    // A warm, quiet bed under the collage and zoom.
     tone(146.83, [[0, 0], [.85, .14], [zoomEnd, .12], [duration, 0]]);
     tone(220, [[.25, 0], [centerAt, .065], [3.5, .055], [duration, 0]]);
 
@@ -185,15 +190,18 @@ function addIntroSound({
 
       const sweep = clamp(elapsed / zoomEnd, 0, 1);
       filter.frequency.setValueAtTime(220 + 480 * sweep, now);
+
       if (elapsed < zoomEnd) {
-        filter.frequency.linearRampToValueAtTime(700, now + zoomEnd - elapsed);
+        filter.frequency.linearRampToValueAtTime(
+          700, now + zoomEnd - elapsed
+        );
       }
 
       filter.connect(volume);
       play(air, [[0, 0], [centerAt, .11], [zoomEnd, .22], [3.55, 0]], filter);
     }
 
-    // Two gentle notes bloom with the logo, then fade into the page.
+    // Two gentle notes bloom with the logo.
     tone(329.63, [
       [logoStart, 0],
       [logoStart + .32, .15],
@@ -206,12 +214,25 @@ function addIntroSound({
       [logoStart + .55, .075],
       [duration, 0]
     ]);
+  }
+
+  button.addEventListener("click", () => {
+    if (audio?.context.state === "running") {
+      stopSound();
+      return;
+    }
+
+    // Clear any pending autoplay attempt and retry from the user gesture.
+    stopSound();
+    void startSound();
   });
 
   signal.addEventListener("abort", () => {
     stopSound();
     button.remove();
   }, { once: true });
+
+  void startSound(true);
 }
 
 export async function playPortfolioIntro() {
@@ -239,7 +260,7 @@ export async function playPortfolioIntro() {
   }
 
   // portfolio-zoom-images
-  // compress-intro.mjs produces 1.webp through 15.webp, 13-hero.webp, and optional 16.webp.
+  // The compressor generates 1.webp through 15.webp, 13-hero.webp, and optional 16.webp.
   const folder = "/art/intro/web/";
   const heroNumber = 13;
   const belowHeroNumber = 16;
@@ -274,6 +295,7 @@ export async function playPortfolioIntro() {
     if (!logo) return;
 
     logo.alt = "Pixel Club";
+
     Object.assign(logo.style, {
       display: "block",
       width: "clamp(140px, 38vmin, 330px)",
@@ -307,7 +329,6 @@ export async function playPortfolioIntro() {
 
   startup.abort();
 
-  // Reveal the page if the intro cannot start promptly.
   if (
     result === "visitor" ||
     motion.matches ||
@@ -393,9 +414,10 @@ export async function playPortfolioIntro() {
 
   function finish() {
     cancelAnimationFrame(pendingFrame);
-    playback.abort();
 
     const focused = intro.contains(document.activeElement);
+    playback.abort();
+
     intro.hidden = true;
     main.inert = false;
     root.classList.remove("intro-active");
@@ -460,7 +482,9 @@ export async function playPortfolioIntro() {
 
   function render(now) {
     const time = Math.max(0, (now - started) / 1000);
-    const skipped = skipTime == null ? 0 : ease(skipTime, skipTime + 220, now);
+    const skipped = skipTime == null
+      ? 0
+      : ease(skipTime, skipTime + 220, now);
 
     if (time >= duration || skipped >= 1 || motion.matches) {
       finish();
@@ -480,14 +504,16 @@ export async function playPortfolioIntro() {
     const centerX = width / 2;
     const centerY = height / 2;
 
-    // Let the center column bring the hero into position before zooming.
+    // The center column brings the hero into position before the camera zooms.
     offsets[2] = -rowStride + height * .62 * (1 - ease(0, centerAt, time));
     const heroY = rowStart + 2 * rowStride + offsets[2];
     const push = ease(centerAt, zoomEnd, time);
     const scale = Math.exp(Math.log(endScale) * push);
     const art = 1 - ease(2.96, 3.43, time);
 
-    context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+    context.setTransform(
+      canvas.width / width, 0, 0, canvas.height / height, 0, 0
+    );
     context.globalAlpha = 1;
     context.fillStyle = "#000";
     context.fillRect(0, 0, width, height);
@@ -508,7 +534,9 @@ export async function playPortfolioIntro() {
 
           context.save();
           context.beginPath();
-          context.rect(x - tileWidth / 2, y - tileHeight / 2, tileWidth, tileHeight);
+          context.rect(
+            x - tileWidth / 2, y - tileHeight / 2, tileWidth, tileHeight
+          );
           context.clip();
           context.drawImage(
             item.image,
