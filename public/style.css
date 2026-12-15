@@ -10,6 +10,7 @@
 
   :root {
     color-scheme: dark;
+    --edge-grain: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgAQAAAABbAUdZAAAAq0lEQVR42gGgAF//AVVkBtcC2vymKwBVOo0cANnrpTsAvMhCzALYZk2WANK1Ha0BAUMTJQPlExsyAOsVXCEDF8enzAPZaBHeA4Y4LBUEKKkgnAEuRP9fBCD5x+ADKW0n4wI0IMgaA8AnwCABnwQU4AAmmlkLAg8Fy1sAeBe3ywQQxqS9Avr0VNIEBb7wxwAB5JoqBKxiJuADEwPdGQEdz8EjAi/1aboCAyBAwX/2OqHBh6iFAAAAAElFTkSuQmCC");
     --bg: #101012; --panel: #192448; --field: #101831;
     --ink: #f5f7ff; --muted: #bdc8eb; --edge: #b3c4ff;
     --shadow: #4267ed; --action: #b3c4ff; --on-action: #111a36;
@@ -115,17 +116,37 @@
     z-index: 1; transform: translateY(24px) scale(.91); opacity: .43;
   }
   .deck.dragging [data-depth] { transition: none; }
-  .deck:not(.grid) [data-depth="0"] .art {
-    isolation: isolate;
-    filter: blur(var(--swipe-blur));
-    mask-image: linear-gradient(var(--swipe-direction, to right),
-      #000 calc(100% - var(--swipe-edge)), transparent calc(124% - var(--swipe-edge)));
+  .art, [data-scroll-edge] {
+    --scroll-mask: linear-gradient(var(--scroll-direction, to top),
+      #000 calc(100% - var(--scroll-amount, 0) * 65%),
+      transparent calc(124% - var(--scroll-amount, 0) * 65%));
   }
-  .deck:not(.grid) [data-depth="0"] .art::after {
+  [data-scroll-edge="bottom"] { --scroll-direction: to bottom; }
+  [data-scroll-edge]:not(.art) {
+    position: relative; isolation: isolate;
+    filter: blur(calc(var(--scroll-amount) * 5px));
+    opacity: calc(1 - var(--scroll-amount) * .35);
+    mask-image: var(--scroll-mask);
+  }
+  [data-scroll-edge]:not(.art)::after {
     content: ""; position: absolute; inset: 0; pointer-events: none;
-    opacity: var(--swipe-grain); mix-blend-mode: soft-light;
+    opacity: calc(var(--scroll-amount) * .22); mix-blend-mode: soft-light;
+    background-image: var(--edge-grain);
+    mask-image: linear-gradient(var(--scroll-direction, to top), transparent, #000);
+  }
+  .deck:not(.grid) [data-depth="0"] .art, .art[data-scroll-edge] {
+    isolation: isolate;
+    filter: blur(max(var(--swipe-blur), var(--scroll-amount, 0) * 6px));
+    opacity: calc(1 - var(--scroll-amount, 0) * .42);
+    mask-image: linear-gradient(var(--swipe-direction, to right),
+      #000 calc(100% - var(--swipe-edge)), transparent calc(124% - var(--swipe-edge))), var(--scroll-mask);
+    mask-composite: intersect;
+  }
+  .deck:not(.grid) [data-depth="0"] .art::after, .art[data-scroll-edge]::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    opacity: max(var(--swipe-grain), var(--scroll-amount, 0) * .35); mix-blend-mode: soft-light;
     mask: var(--swipe-art-mask, linear-gradient(transparent, transparent)) center / contain no-repeat;
-    background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgAQAAAABbAUdZAAAAq0lEQVR42gGgAF//AVVkBtcC2vymKwBVOo0cANnrpTsAvMhCzALYZk2WANK1Ha0BAUMTJQPlExsyAOsVXCEDF8enzAPZaBHeA4Y4LBUEKKkgnAEuRP9fBCD5x+ADKW0n4wI0IMgaA8AnwCABnwQU4AAmmlkLAg8Fy1sAeBe3ywQQxqS9Avr0VNIEBb7wxwAB5JoqBKxiJuADEwPdGQEdz8EjAi/1aboCAyBAwX/2OqHBh6iFAAAAAElFTkSuQmCC");
+    background-image: var(--edge-grain);
   }
   .swipe-cue {
     position: absolute; z-index: 2; inset: 0; pointer-events: none; opacity: 0;

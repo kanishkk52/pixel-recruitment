@@ -142,6 +142,7 @@
   });
 
   const deck = byId("deck");
+  const main = byId("main");
   const swipeCue = byId("swipe-cue");
   const stackChoices = byId("stack-choices");
   const form = byId("application");
@@ -159,6 +160,69 @@
   let artPass = 0;
   let stopWatchingCue = () => {};
   const wrap = index => (index + titles.length) % titles.length;
+
+  const scrollTargets = [
+    "header", "#headline", ".toolbar", "#help", "#load-error", "#stack-choices", "#controls",
+    "#application > *", ".deck.grid article > *", '.deck:not(.grid) [data-depth="0"] .art'
+  ].join(",");
+  const scrollEdges = new Map();
+  let scrollFrame = 0;
+
+  function updateScrollEdges() {
+    scrollFrame = 0;
+    const next = new Map();
+    if (!motion.matches) {
+      const viewportHeight = document.documentElement.clientHeight;
+      for (const element of main.querySelectorAll(scrollTargets)) {
+        const rect = element.getBoundingClientRect();
+        if (rect.height === 0 || rect.bottom <= 0 || rect.top >= viewportHeight ||
+            element.matches(":focus-visible") || element.querySelector(":focus-visible, input:focus, select:focus")) continue;
+
+        // Measure the visible artwork inside its object-fit box.
+        const image = element.classList.contains("art") ? element.querySelector("img") : null;
+        const height = image?.naturalWidth
+          ? Math.min(rect.height, rect.width * image.naturalHeight / image.naturalWidth)
+          : rect.height;
+        const inset = (rect.height - height) / 2;
+        const top = rect.top + inset;
+        const bottom = rect.bottom - inset;
+        if (bottom <= 0 || top >= viewportHeight) continue;
+
+        const pastTop = -top;
+        const pastBottom = bottom - viewportHeight;
+        const clipped = Math.max(pastTop, pastBottom);
+        if (clipped <= 0) continue;
+        const ramp = Math.min(72, Math.max(18, height * .28));
+        const amount = Math.sqrt(Math.min(1, clipped / ramp)).toFixed(3);
+        const direction = pastTop >= pastBottom ? "top" : "bottom";
+        next.set(element, [amount, direction]);
+      }
+    }
+
+    for (const element of scrollEdges.keys()) {
+      if (next.has(element)) continue;
+      element.removeAttribute("data-scroll-edge");
+      element.style.removeProperty("--scroll-amount");
+      scrollEdges.delete(element);
+    }
+    for (const [element, [amount, direction]] of next) {
+      if (scrollEdges.get(element) === amount + direction) continue;
+      element.dataset.scrollEdge = direction;
+      element.style.setProperty("--scroll-amount", amount);
+      scrollEdges.set(element, amount + direction);
+    }
+  }
+
+  function queueScrollEdges() {
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateScrollEdges);
+  }
+
+  window.addEventListener("scroll", queueScrollEdges, { passive: true });
+  window.addEventListener("resize", queueScrollEdges, { passive: true });
+  main.addEventListener("focusin", queueScrollEdges);
+  main.addEventListener("focusout", queueScrollEdges);
+  motion.addEventListener("change", queueScrollEdges);
+  new ResizeObserver(queueScrollEdges).observe(main);
 
   function dismissSwipeCue() {
     stopWatchingCue();
@@ -244,6 +308,7 @@
     const image = card.querySelector("img");
     image.addEventListener("load", () => {
       image.parentElement.style.setProperty("--swipe-art-mask", "url(" + JSON.stringify(image.currentSrc) + ")");
+      queueScrollEdges();
     });
     const fallback = card.querySelector(".missing");
     fallback.textContent = "Add " + stem + ".png to public/art.";
@@ -290,6 +355,7 @@
     stackChoices.hidden = grid;
     for (const button of stackChoices.children) setChoiceRole(button, current + 1);
     refreshChoices();
+    queueScrollEdges();
 
     if (grid) {
       cards.forEach(card => loadCardImage(card, "grid"));
