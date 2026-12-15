@@ -44,7 +44,12 @@
       <button id="view" type="button" aria-controls="deck" disabled>View all positions</button>
     </div>
     <p id="help">Swipe either way for the next role. Choose a primary and, optionally, a secondary.</p>
-    <div class="deck" id="deck" role="region" aria-labelledby="positions" tabindex="0"></div>
+    <div class="deck-frame">
+      <div class="deck" id="deck" role="region" aria-labelledby="positions" aria-describedby="help" tabindex="0">
+        <div class="swipe-cue" id="swipe-cue" hidden aria-hidden="true"><img alt="" draggable="false"></div>
+      </div>
+      <div class="choices stack-choices" id="stack-choices" role="group" aria-label="Choose a position" hidden></div>
+    </div>
     <div class="controls" id="controls" hidden>
       <button id="back" type="button" aria-label="Previous position">←</button>
       <span id="current-role" aria-live="polite"></span>
@@ -137,11 +142,14 @@
   });
 
   const deck = byId("deck");
+  const swipeCue = byId("swipe-cue");
+  const stackChoices = byId("stack-choices");
   const form = byId("application");
   const view = byId("view");
   const status = byId("status");
   const swipeHelp = "Swipe either way for the next role. Choose a primary and, optionally, a secondary.";
   let titles = [];
+  let cards = [];
   let current = 0;
   let primary = null;
   let secondary = null;
@@ -149,10 +157,45 @@
   let moving = false;
   let gesture = null;
   let artPass = 0;
+  let stopWatchingCue = () => {};
   const wrap = index => (index + titles.length) % titles.length;
 
+  function dismissSwipeCue() {
+    stopWatchingCue();
+    swipeCue.hidden = true;
+  }
+
+  function watchSwipeCue() {
+    if (motion.matches) return;
+    const root = document.documentElement;
+    const artwork = cards[0].querySelector(".art");
+    const image = artwork.querySelector("img");
+    let inView = false;
+    const showWhenReady = () => {
+      if (!inView || !image.complete || !image.naturalWidth ||
+          root.classList.contains("intro-pending") || root.classList.contains("intro-active")) return;
+      stopWatchingCue();
+      swipeCue.querySelector("img").src = image.currentSrc;
+      swipeCue.hidden = false;
+    };
+    const visibility = new IntersectionObserver(([entry]) => {
+      inView = entry.intersectionRatio >= .62;
+      showWhenReady();
+    }, { threshold: .62 });
+    const introState = new MutationObserver(showWhenReady);
+    stopWatchingCue = () => {
+      visibility.disconnect();
+      introState.disconnect();
+      image.removeEventListener("load", showWhenReady);
+    };
+    swipeCue.addEventListener("animationend", dismissSwipeCue, { once: true });
+    image.addEventListener("load", showWhenReady);
+    visibility.observe(artwork);
+    introState.observe(root, { attributes: true, attributeFilter: ["class"] });
+  }
+
   function refreshChoices() {
-    for (const button of deck.querySelectorAll("[data-role]")) {
+    for (const button of deck.parentElement.querySelectorAll("[data-role]")) {
       const role = Number(button.dataset.role);
       const isPrimary = button.dataset.choice === "primary";
       button.setAttribute("aria-pressed", String(role === (isPrimary ? primary : secondary)));
@@ -164,6 +207,34 @@
     byId("submit").disabled = primary === null;
   }
 
+  function setChoiceRole(button, number) {
+    button.dataset.role = number;
+    button.setAttribute("aria-label", titles[number - 1] + " as " + button.dataset.choice + " position");
+  }
+
+  function addChoices(container, number) {
+    for (const choice of ["primary", "secondary"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.choice = choice;
+      button.textContent = choice === "primary" ? "Primary" : "Secondary";
+      setChoiceRole(button, number);
+      button.addEventListener("click", () => {
+        const role = Number(button.dataset.role);
+        dismissSwipeCue();
+        if (choice === "primary") {
+          primary = role;
+          if (secondary === role) secondary = null;
+        } else {
+          secondary = secondary === role ? null : role;
+        }
+        status.textContent = "";
+        refreshChoices();
+      });
+      container.append(button);
+    }
+  }
+
   function createCard(title, index) {
     const number = index + 1;
     const stem = "card" + number;
@@ -171,6 +242,9 @@
     card.innerHTML = '<div class="art"><img alt="" draggable="false"><span class="missing" hidden></span></div><h3></h3><div class="choices"></div>';
     card.querySelector("h3").textContent = title;
     const image = card.querySelector("img");
+    image.addEventListener("load", () => {
+      image.parentElement.style.setProperty("--swipe-art-mask", "url(" + JSON.stringify(image.currentSrc) + ")");
+    });
     const fallback = card.querySelector(".missing");
     fallback.textContent = "Add " + stem + ".png to public/art.";
     image.decoding = "async";
@@ -186,26 +260,7 @@
       }
     });
 
-    const choices = card.querySelector(".choices");
-    for (const choice of ["primary", "secondary"]) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.dataset.role = number;
-      button.dataset.choice = choice;
-      button.textContent = choice === "primary" ? "Primary" : "Secondary";
-      button.setAttribute("aria-label", title + " as " + choice + " position");
-      button.addEventListener("click", () => {
-        if (choice === "primary") {
-          primary = number;
-          if (secondary === number) secondary = null;
-        } else {
-          secondary = secondary === number ? null : number;
-        }
-        status.textContent = "";
-        refreshChoices();
-      });
-      choices.append(button);
-    }
+    addChoices(card.querySelector(".choices"), number);
     return card;
   }
 
@@ -224,7 +279,6 @@
 
   function renderStack(behind = wrap(current + 1)) {
     const pass = ++artPass;
-    const cards = Array.from(deck.children);
     const third = behind === wrap(current + 1) ? wrap(current + 2) : wrap(current + 1);
     cards.forEach((card, index) => {
       const depth = index === current ? 0 : index === behind ? 1 : index === third ? 2 : -1;
@@ -233,6 +287,9 @@
       card.dataset.depth = depth;
     });
     byId("current-role").textContent = titles[current];
+    stackChoices.hidden = grid;
+    for (const button of stackChoices.children) setChoiceRole(button, current + 1);
+    refreshChoices();
 
     if (grid) {
       cards.forEach(card => loadCardImage(card, "grid"));
@@ -249,34 +306,59 @@
   function resetDrag() {
     gesture = null;
     deck.classList.remove("dragging");
-    deck.style.removeProperty("--slide");
-    deck.style.removeProperty("--turn");
+    const card = cards[current];
+    for (const name of Object.keys(swipePose(0, 0))) card.style.removeProperty(name);
+    deck.style.removeProperty("--swipe-lift");
+  }
+
+  function swipePose(offset, progress) {
+    return {
+      "--swipe-x": offset + "px",
+      "--swipe-opacity": String(1 - progress * progress),
+      "--swipe-edge": progress * 78 + "%",
+      "--swipe-blur": progress * 6 + "px",
+      "--swipe-grain": String(progress * .35)
+    };
+  }
+
+  const dragProgress = offset => Math.abs(offset) / Math.max(1, deck.clientWidth);
+
+  function setSwipeDirection(side) {
+    deck.style.setProperty("--swipe-direction", side < 0 ? "to left" : "to right");
   }
 
   async function move({ step = 1, exitSide = -step, fromX = 0 } = {}) {
     if (moving || grid || !titles.length) return;
+    dismissSwipeCue();
     moving = true;
-    const outgoing = deck.children[current];
+    const outgoing = cards[current];
     const target = wrap(current + step);
-    const focusWasInCard = outgoing.contains(document.activeElement);
     renderStack(target);
     let exit;
+    let lift;
 
     if (!motion.matches) {
-      const exitX = exitSide * (deck.clientWidth + 100);
+      setSwipeDirection(exitSide);
+      const exitX = exitSide * (deck.clientWidth + 48);
+      const incoming = cards[target];
+      const behindStyle = getComputedStyle(incoming);
+      const timing = { duration: 360, easing: "cubic-bezier(.25,.72,.3,1)", fill: "forwards" };
       exit = outgoing.animate([
-        { transform: "translateX(" + fromX + "px) rotate(" + (fromX / 18) + "deg)", opacity: 1 },
-        { transform: "translateX(" + exitX + "px) rotate(" + (exitSide * 17) + "deg)", opacity: 0 }
-      ], { duration: 245, easing: "cubic-bezier(.25,.68,.35,1)", fill: "forwards" });
+        swipePose(fromX, dragProgress(fromX)), swipePose(exitX, 1)
+      ], timing);
+      lift = incoming.animate([
+        { transform: behindStyle.transform, opacity: behindStyle.opacity },
+        { transform: "translateY(0) scale(1)", opacity: 1 }
+      ], timing);
       await exit.finished.catch(() => {});
     }
 
-    current = target;
     resetDrag();
+    current = target;
     renderStack();
     exit?.cancel();
+    lift?.cancel();
     moving = false;
-    if (focusWasInCard) deck.focus({ preventScroll: true });
   }
 
   const limitDrag = distance =>
@@ -285,7 +367,8 @@
   deck.addEventListener("pointerdown", event => {
     if (grid || moving || gesture || event.button !== 0 ||
         event.target.closest("button") || !event.target.closest('[data-depth="0"]')) return;
-    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    dismissSwipeCue();
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: 0 };
     deck.setPointerCapture(event.pointerId);
   });
 
@@ -296,21 +379,26 @@
     if (!deck.classList.contains("dragging") &&
         (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy))) return;
     const offset = limitDrag(dx);
+    gesture.offset = offset;
     deck.classList.add("dragging");
-    deck.style.setProperty("--slide", offset + "px");
-    deck.style.setProperty("--turn", offset / 18 + "deg");
+    setSwipeDirection(Math.sign(offset));
+    const progress = dragProgress(offset);
+    const card = cards[current];
+    for (const [name, value] of Object.entries(swipePose(offset, progress))) card.style.setProperty(name, value);
+    deck.style.setProperty("--swipe-lift", String(progress));
   });
 
   deck.addEventListener("pointerup", event => {
     if (gesture?.id !== event.pointerId) return;
     const dx = event.clientX - gesture.x;
     const dy = event.clientY - gesture.y;
+    const fromX = gesture.offset;
     gesture = null;
     if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.15) {
       resetDrag();
       return;
     }
-    void move({ exitSide: dx > 0 ? 1 : -1, fromX: limitDrag(dx) });
+    void move({ exitSide: dx > 0 ? 1 : -1, fromX });
   });
 
   function cancelDrag(event) {
@@ -328,6 +416,7 @@
 
   view.addEventListener("click", () => {
     if (moving) return;
+    dismissSwipeCue();
     resetDrag();
     grid = !grid;
     deck.classList.toggle("grid", grid);
@@ -351,11 +440,13 @@
     if (!Array.isArray(titles) || titles.length !== 8 ||
         !titles.every(title => typeof title === "string" && title.trim())) throw new Error();
 
-    deck.append(...titles.map(createCard));
+    cards = titles.map(createCard);
+    deck.prepend(...cards);
+    addChoices(stackChoices, 1);
     byId("controls").hidden = false;
     view.disabled = false;
     renderStack();
-    refreshChoices();
+    watchSwipeCue();
   } catch {
     const error = byId("load-error");
     error.hidden = false;
