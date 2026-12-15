@@ -71,7 +71,8 @@ export async function playPortfolioIntro() {
   });
 
   void (async () => {
-    const logo = await loadImage("/art/web/logo.webp", "low") ?? await loadImage("/art/logo.png", "low");
+    const logo = await loadImage("/art/logo.png", "low")
+  ?? await loadImage("/art/web/logo.webp", "low");
     if (!logo) return;
     logo.alt = "Pixel Club";
     mark.replaceChildren(logo);
@@ -181,7 +182,7 @@ export async function playPortfolioIntro() {
 
   skip.focus({ preventScroll: true });
   const started = performance.now();
-  const duration = 4.95;
+  const duration = 6.55;
   const centerAt = 1.46;
   const zoomEnd = 2.87;
 
@@ -244,11 +245,18 @@ export async function playPortfolioIntro() {
       context.restore();
     }
 
-    const logoIn = ease(3.80, 4.36, time);
-    title.style.opacity = String(ease(2.47, 2.83, time) * (1 - ease(3.76, 4.28, time)));
-    mark.style.opacity = String(logoIn);
-    mark.style.transform = "translateY(" + 5 * (1 - logoIn) + "px) scale(" + (.93 + .07 * logoIn) + ")";
-    intro.style.opacity = String((1 - ease(4.44, duration, time)) * (1 - skipped));
+    const logoProgress = ease(3.87, 4.85, time);
+const logoRotation = -360 * (1 - logoProgress);
+const logoScale = .48 + .52 * logoProgress;
+
+title.style.opacity = String(
+  ease(2.47, 2.83, time) * (1 - ease(3.68, 4.00, time))
+);
+mark.style.opacity = String(ease(3.87, 4.28, time));
+mark.style.transform = `rotate(${logoRotation}deg) scale(${logoScale})`;
+
+const pageFade = ease(4.98, duration, time);
+intro.style.opacity = String((1 - pageFade) * (1 - skipped));
     pendingFrame = requestAnimationFrame(render);
   }
 

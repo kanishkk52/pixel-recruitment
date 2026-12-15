@@ -76,8 +76,11 @@ button:disabled { cursor: default; }
   color: #fff; font: 500 clamp(2rem, 5vw, 3.5rem) / 1 Nohemi, system-ui, sans-serif;
 }
 .portfolio-mark img {
-  width: clamp(82px, 15vmin, 142px); aspect-ratio: 1;
-  object-fit: contain; border-radius: 50%;
+  display: block;
+  width: clamp(140px, 38vmin, 330px);
+  height: auto;
+  max-height: 55svh;
+  object-fit: contain;
 }
 #portfolio-skip {
   position: absolute; z-index: 1;
