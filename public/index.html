@@ -61,7 +61,7 @@
   <form id="application" method="post" aria-describedby="form-preview-note">
     <h2>Apply to Pixel Club</h2>
     <p id="preferences" aria-live="polite">Primary: Required · Secondary: Optional</p>
-    <p id="form-preview-note">Application preview. Responses are not saved.</p>
+    <p id="form-preview-note">Your details will be stored for Pixel Club recruitment.</p>
 
     <label>Name
       <input name="name" autocomplete="name" maxlength="100" required>
@@ -95,12 +95,13 @@
     <label>WhatsApp Number
       <input name="whatsapp" type="tel" autocomplete="tel" maxlength="30" required>
     </label>
-    <button id="submit" type="submit" disabled>Check application</button>
+    <button id="submit" type="submit" disabled>Submit application</button>
     <p id="status" role="status"></p>
   </form>
 </main>
 
 <script type="module">
+  import { createRequestId, submitApplication } from "/application-client.mjs";
   const byId = id => document.getElementById(id);
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const systemTheme = matchMedia("(prefers-color-scheme: dark)");
@@ -149,6 +150,9 @@
   const view = byId("view");
   const status = byId("status");
   const swipeHelp = "Swipe either way for the next role. Choose a primary and, optionally, a secondary.";
+  let submitting = false;
+  let submitted = false;
+  let pendingApplication;
   let titles = [];
   let cards = [];
   let current = 0;
@@ -263,12 +267,12 @@
       const role = Number(button.dataset.role);
       const isPrimary = button.dataset.choice === "primary";
       button.setAttribute("aria-pressed", String(role === (isPrimary ? primary : secondary)));
-      button.disabled = !isPrimary && role === primary;
+      button.disabled = submitting || submitted || (!isPrimary && role === primary);
     }
     byId("preferences").textContent =
       "Primary: " + (titles[primary - 1] ?? "Required") +
       " · Secondary: " + (titles[secondary - 1] ?? "Optional");
-    byId("submit").disabled = primary === null;
+    byId("submit").disabled = primary === null || submitting || submitted;
   }
 
   function setChoiceRole(button, number) {
@@ -492,10 +496,32 @@
     renderStack();
   });
 
-  form.addEventListener("submit", event => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (primary !== null && form.reportValidity()) {
-      status.textContent = "All required fields are filled. Responses are not saved in this preview.";
+    if (submitting || submitted || primary === null || !form.reportValidity()) return;
+    const application = { ...Object.fromEntries(new FormData(form)), primary, secondary };
+    const fingerprint = JSON.stringify(application);
+    submitting = true;
+    refreshChoices();
+    byId("submit").textContent = "Saving…";
+    status.textContent = "Submitting your application…";
+    try {
+      if (pendingApplication?.fingerprint !== fingerprint) {
+        pendingApplication = { fingerprint, requestId: createRequestId() };
+      }
+      await submitApplication({ ...application, requestId: pendingApplication.requestId });
+      submitted = true;
+      for (const field of form.elements) field.disabled = true;
+      status.textContent = "Application submitted successfully.";
+      byId("submit").textContent = "Application saved";
+    } catch (error) {
+      status.textContent = error?.name === "TimeoutError" || error instanceof TypeError
+        ? "We could not confirm your submission. Retry with the same details to avoid duplicates."
+        : error?.message || "Could not submit your application. Please try again.";
+      byId("submit").textContent = "Submit application";
+    } finally {
+      submitting = false;
+      refreshChoices();
     }
   });
 
